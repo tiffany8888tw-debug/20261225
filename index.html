@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星光生字跑酷 - 復古街機國語筆順挑戰</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Hanzi Writer 3.5 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+  <!-- Google Fonts: Press Start 2P & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #0b1021;
+      --bg-panel: #161f3a;
+      --neon-cyan: #22d3ee;
+      --neon-gold: #facc15;
+      --neon-pink: #f472b6;
+      --neon-green: #4ade80;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden; /* 一頁免捲動，適合 iPad 橫放 */
+      background-color: var(--bg-deep);
+      color: #f8fafc;
+      font-family: 'Noto Sans TC', system-ui, sans-serif;
+    }
+
+    .font-pixel {
+      font-family: 'Press Start 2P', monospace;
+    }
+
+    /* 復古 CRT 掃描線微效果 */
+    .scanlines::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.08),
+        rgba(0, 0, 0, 0.08) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      z-index: 40;
+    }
+
+    /* 復古像素按鈕 */
+    .arcade-btn {
+      position: relative;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+    }
+    .arcade-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    /* 遊戲畫布 */
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+    }
+
+    /* 米字格手寫區 */
+    .mi-grid {
+      position: relative;
+      background-color: #fffdf5;
+      background-image:
+        linear-gradient(to right, rgba(220, 38, 38, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(220, 38, 38, 0.35) 1px, transparent 1px),
+        linear-gradient(45deg, transparent 49.6%, rgba(220, 38, 38, 0.2) 49.8%, rgba(220, 38, 38, 0.2) 50.2%, transparent 50.4%),
+        linear-gradient(-45deg, transparent 49.6%, rgba(220, 38, 38, 0.2) 49.8%, rgba(220, 38, 38, 0.2) 50.2%, transparent 50.4%);
+      background-size: 50% 100%, 100% 50%, 100% 100%, 100% 100%;
+      background-position: left top, left top, left top, left top;
+      border: 4px solid #facc15;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.28), inset 0 0 0 2px #dc2626;
+      touch-action: none !important; /* iPad 手寫防止頁面捲動 */
+    }
+
+    .mi-grid svg, #fallbackCanvas {
+      touch-action: none !important;
+      display: block;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 6px #facc15); transform: scale(1); }
+      50% { filter: drop-shadow(0 0 16px #facc15); transform: scale(1.06); }
+    }
+    .star-pulse {
+      animation: pulseGlow 1.5s infinite ease-in-out;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .modal-pop {
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="scanlines flex flex-col h-screen w-screen overflow-hidden select-none">
+
+  <!-- 頂部 HUD 與功能列 -->
+  <header class="flex-none h-14 bg-[#11182f] border-b-4 border-cyan-500/80 px-3 sm:px-5 flex items-center justify-between gap-2 z-20">
+    <!-- 左側標題與關卡 -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2">
+        <span class="text-xl sm:text-2xl star-pulse">★</span>
+        <h1 class="font-black text-base sm:text-xl tracking-wider text-yellow-300 truncate">
+          星光生字跑酷
+        </h1>
+      </div>
+      <div class="hidden md:flex items-center gap-1.5 bg-slate-900/90 border-2 border-cyan-400/60 rounded-lg px-2.5 py-1 text-xs font-bold text-cyan-200">
+        <span>關卡</span>
+        <span id="hudStage" class="font-pixel text-yellow-300">0/5</span>
+      </div>
+    </div>
+
+    <!-- 中間數據儀表板 -->
+    <div class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-bold">
+      <div class="flex items-center gap-1.5 bg-slate-900/80 border border-slate-600 rounded-lg px-2.5 py-1">
+        <span class="text-yellow-400">SCORE</span>
+        <span id="hudScore" class="font-pixel text-white text-[11px] sm:text-xs">0</span>
+      </div>
+      <div class="flex items-center gap-1.5 bg-slate-900/80 border border-slate-600 rounded-lg px-2.5 py-1">
+        <span class="text-pink-400">TIME</span>
+        <span id="hudTime" class="font-pixel text-white text-[11px] sm:text-xs">00:00</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 bg-indigo-950 border border-indigo-400 rounded-lg px-2.5 py-1">
+        <span class="text-indigo-200">稱號:</span>
+        <span id="hudTitle" class="text-yellow-300 font-black">見習跑者</span>
+      </div>
+    </div>
+
+    <!-- 右側按鈕群 -->
+    <div class="flex items-center gap-2">
+      <button id="btnBank" type="button" class="arcade-btn bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold px-3 py-1.5 rounded-lg border-2 border-indigo-300 whitespace-nowrap">
+        📚 課本題庫
+      </button>
+      <button id="btnSound" type="button" class="arcade-btn bg-slate-700 hover:bg-slate-600 text-yellow-300 text-xs sm:text-sm font-bold px-2.5 py-1.5 rounded-lg border-2 border-slate-400" title="音效開關">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- 主遊戲區 -->
+  <main class="relative flex-1 w-full overflow-hidden bg-gradient-to-b from-[#0b1021] via-[#131d3b] to-[#1e293b]">
+    <!-- 橫向跑酷 Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 進度條 (懸浮在左上) -->
+    <div class="absolute top-3 left-3 sm:left-5 flex items-center gap-2 bg-slate-900/75 backdrop-blur border-2 border-cyan-500/50 rounded-xl px-3 py-1.5 pointer-events-none z-10">
+      <span class="text-[11px] sm:text-xs font-bold text-cyan-300">星門進度</span>
+      <div id="starDots" class="flex items-center gap-1 text-base sm:text-lg leading-none">
+        <span class="text-slate-600">★</span>
+        <span class="text-slate-600">★</span>
+        <span class="text-slate-600">★</span>
+        <span class="text-slate-600">★</span>
+        <span class="text-slate-600">★</span>
+      </div>
+    </div>
+
+    <!-- 速度狀態提示 (加速時顯示) -->
+    <div id="boostBadge" class="hidden absolute top-3 right-3 sm:right-5 bg-yellow-400 text-slate-950 font-black text-xs sm:text-sm px-3 py-1 rounded-xl border-2 border-white shadow-lg animate-bounce pointer-events-none z-10">
+      ⚡ 星光衝刺加速中！
+    </div>
+
+    <!-- 底部操作提示與跳躍觸控鈕 -->
+    <div class="absolute bottom-3 left-0 right-0 px-4 flex items-end justify-between pointer-events-none z-10">
+      <div class="hidden sm:flex items-center gap-2 bg-slate-900/70 border border-slate-600 rounded-lg px-3 py-1.5 text-xs text-slate-200 font-bold">
+        <span class="px-1.5 py-0.5 bg-slate-700 rounded border border-slate-400 text-yellow-300">空白鍵 / ↑</span>
+        <span>或點擊畫面跳躍</span>
+        <span class="mx-1 text-slate-500">|</span>
+        <span class="text-cyan-300">碰到 ★大星星閘門 開啟手寫測驗</span>
+      </div>
+      <button id="btnJump" type="button" class="pointer-events-auto ml-auto arcade-btn bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm sm:text-base px-6 py-3 rounded-2xl border-2 border-white shadow-xl">
+        ▲ 跳躍
+      </button>
+    </div>
+
+    <!-- 開始畫面覆蓋層 -->
+    <div id="startOverlay" class="absolute inset-0 flex items-center justify-center bg-slate-950/65 backdrop-blur-[2px] z-20 p-4">
+      <div class="modal-pop bg-[#161f3a] border-4 border-yellow-400 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+        <div class="text-4xl sm:text-5xl mb-2 star-pulse">★</div>
+        <h2 class="text-2xl sm:text-3xl font-black text-yellow-300 tracking-wide mb-2">
+          星光生字跑酷
+        </h2>
+        <p class="text-sm text-cyan-100 mb-5 leading-relaxed">
+          四年級國語上學期（第 8、11 課生字語詞）<br/>
+          跳躍吃金幣、闖過 <span class="text-yellow-300 font-bold">5 座大星星閘門</span> 完成筆順測驗！
+        </p>
+        <div class="grid grid-cols-3 gap-2 mb-6 text-xs">
+          <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-2">
+            <div class="text-lg mb-1">🦘</div>
+            <div class="text-slate-200 font-bold">跳躍閃躲</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-2">
+            <div class="text-lg mb-1">✍️</div>
+            <div class="text-slate-200 font-bold">米字格筆順</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-2">
+            <div class="text-lg mb-1">🏆</div>
+            <div class="text-slate-200 font-bold">爆破拿星</div>
+          </div>
+        </div>
+        <button id="btnStart" type="button" class="arcade-btn w-full bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-slate-950 font-black text-lg py-3.5 rounded-2xl border-2 border-white">
+          ▶ 開始跑酷挑戰
+        </button>
+      </div>
+    </div>
+
+    <!-- 通關勝利覆蓋層 -->
+    <div id="winOverlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm z-30 p-4">
+      <div class="modal-pop bg-[#161f3a] border-4 border-green-400 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+        <div class="text-5xl mb-2">🎉</div>
+        <h2 class="text-2xl sm:text-3xl font-black text-green-300 mb-1">恭喜通關！</h2>
+        <p id="winTitleBadge" class="inline-block bg-yellow-400 text-slate-950 font-black text-sm px-3 py-1 rounded-full mb-4">
+          稱號：星光生字大師
+        </p>
+        <div class="grid grid-cols-2 gap-3 mb-5 text-left">
+          <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3">
+            <div class="text-xs text-slate-400 font-bold">總分數</div>
+            <div id="winScore" class="font-pixel text-yellow-300 text-lg mt-1">0</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3">
+            <div class="text-xs text-slate-400 font-bold">通關時間</div>
+            <div id="winTime" class="font-pixel text-cyan-300 text-lg mt-1">00:00</div>
+          </div>
+        </div>
+        <button id="btnRestart" type="button" class="arcade-btn w-full bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-black text-base py-3 rounded-2xl border-2 border-white">
+          ↻ 再玩一次（隨機出題）
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 米字格手寫測驗彈窗 (碰到大星星閘門時開啟) -->
+  <div id="quizModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3">
+    <div class="modal-pop bg-[#161f3a] border-4 border-yellow-400 rounded-3xl w-full max-w-2xl p-4 sm:p-5 shadow-2xl flex flex-col sm:flex-row gap-4 sm:gap-5 items-center">
+      <!-- 左側：題目線索區 -->
+      <div class="flex-1 w-full flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span id="quizStageTag" class="bg-yellow-400 text-slate-950 font-black text-xs px-2.5 py-1 rounded-full">
+              ★ 大星星閘門 1/5
+            </span>
+            <span id="quizLessonTag" class="bg-cyan-900/80 border border-cyan-400/50 text-cyan-200 font-bold text-xs px-2.5 py-1 rounded-full">
+              第 8 課
+            </span>
+          </div>
+
+          <div class="bg-slate-900/90 border-2 border-slate-700 rounded-2xl p-3.5 text-center sm:text-left">
+            <div class="text-xs text-slate-400 font-bold mb-1">請寫出挖空的國字</div>
+            <div id="quizWord" class="text-3xl sm:text-4xl font-black text-white tracking-widest mb-2">
+              （　）空塔
+            </div>
+            <div class="flex flex-wrap justify-center sm:justify-start gap-2 text-sm">
+              <span class="bg-indigo-950 border border-indigo-400 text-indigo-200 font-bold px-2.5 py-1 rounded-lg">
+                注音：<strong id="quizBopomofo" class="text-yellow-300">ㄑㄧㄥˊ</strong>
+              </span>
+              <span class="bg-rose-950 border border-rose-400 text-rose-200 font-bold px-2.5 py-1 rounded-lg">
+                部首：<strong id="quizRadical" class="text-pink-300">日部</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 狀態提示與錯誤計數 -->
+        <div id="quizFeedback" class="bg-slate-800/90 border border-slate-600 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-cyan-200 text-center sm:text-left min-h-[2.75rem] flex items-center justify-center sm:justify-start">
+          預設隱藏底字，請直接照筆順寫字！（錯 2 筆自動提示）
+        </div>
+
+        <!-- 操作按鈕 -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnHintStroke" type="button" class="arcade-btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm py-2.5 rounded-xl border-2 border-amber-200">
+            💡 提示下一筆
+          </button>
+          <button id="btnToggleOutline" type="button" class="arcade-btn bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl border-2 border-slate-400">
+            👁 顯示底字
+          </button>
+          <button id="btnClearFallback" type="button" class="hidden arcade-btn bg-slate-600 hover:bg-slate-500 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl border-2 border-slate-300">
+            🧹 清除重寫
+          </button>
+          <button id="btnPassFallback" type="button" class="hidden arcade-btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm py-2.5 rounded-xl border-2 border-emerald-200">
+            ✅ 我寫好了（通關）
+          </button>
+        </div>
+      </div>
+
+      <!-- 右側：米字格手寫板 (支援 Hanzi Writer 與離線 Canvas 備援) -->
+      <div class="flex-none flex flex-col items-center gap-2">
+        <div id="writerBox" class="mi-grid w-[220px] h-[220px] sm:w-[250px] sm:h-[250px] rounded-xl overflow-hidden flex items-center justify-center">
+          <div id="hanziTarget" class="w-full h-full"></div>
+          <canvas id="fallbackCanvas" class="hidden w-full h-full"></canvas>
+        </div>
+        <div id="writerModeLabel" class="text-[11px] font-bold text-slate-400">
+          Hanzi Writer 筆順偵測模式
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 課本題庫檢視彈窗 -->
+  <div id="bankModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="modal-pop bg-[#161f3a] border-4 border-cyan-400 rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 bg-slate-900 border-b-2 border-cyan-500/50">
+        <h3 class="text-lg font-black text-yellow-300">📚 四年級國語課本生字題庫</h3>
+        <button id="btnCloseBank" type="button" class="arcade-btn bg-rose-500 hover:bg-rose-400 text-white font-black text-xs px-3 py-1.5 rounded-lg border-2 border-rose-200">
+          ✕ 關閉
+        </button>
+      </div>
+      <div id="bankList" class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 課本生字語詞題庫（依據附件 4上 第 8 課、第 11 課生字表建置）
+    // =========================================================================
+    const QUESTION_BANK = [
+      { char: '晴', word: '（　）空塔', bopomofo: 'ㄑㄧㄥˊ', radical: '日部（12畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '阻', word: '（　）尼器', bopomofo: 'ㄗㄨˇ', radical: '阜部（8畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '臨', word: '居高（　）下', bopomofo: 'ㄌㄧㄣˊ', radical: '臣部（17畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '塔', word: '雙峰（　）', bopomofo: 'ㄊㄚˇ', radical: '土部（13畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '樓', word: '大（　）', bopomofo: 'ㄌㄡˊ', radical: '木部（15畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '訊', word: '收（　）不良', bopomofo: 'ㄒㄩㄣˋ', radical: '言部（10畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '器', word: '阻尼（　）', bopomofo: 'ㄑㄧˋ', radical: '口部（16畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '橋', word: '連通（　）', bopomofo: 'ㄑㄧㄠˊ', radical: '木部（16畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '京', word: '東（　）', bopomofo: 'ㄐㄧㄥ', radical: '亠部（8畫）', lesson: '第8課 建築界的長頸鹿' },
+      { char: '袋', word: '口（　）', bopomofo: 'ㄉㄞˋ', radical: '衣部（11畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '哭', word: '（　）了起來', bopomofo: 'ㄎㄨ', radical: '口部（10畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '盒', word: '小（　）子', bopomofo: 'ㄏㄜˊ', radical: '皿部（11畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '汁', word: '果（　）', bopomofo: 'ㄓ', radical: '水部（5畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '掉', word: '（　）落', bopomofo: 'ㄉㄧㄠˋ', radical: '手部（11畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '扇', word: '（　）子', bopomofo: 'ㄕㄢˋ', radical: '戶部（10畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '示', word: '標（　）', bopomofo: 'ㄕˋ', radical: '示部（5畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '深', word: '（　）不見底', bopomofo: 'ㄕㄣ', radical: '水部（11畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '迫', word: '（　）不及待', bopomofo: 'ㄆㄛˋ', radical: '辵部（9畫）', lesson: '第11課 兔子先生等等我' },
+      { char: '鎖', word: '上（　）', bopomofo: 'ㄙㄨㄛˇ', radical: '金部（18畫）', lesson: '第11課 兔子先生等等我' }
+    ];
+
+    // 稱號等級對照表
+    function getRankTitle(score, stars) {
+      if (stars >= 5 && score >= 1200) return '星光生字神話';
+      if (stars >= 5) return '星光生字大師';
+      if (score >= 700) return '漢字衝刺王';
+      if (score >= 400) return '筆順好手';
+      if (score >= 150) return '跳躍新星';
+      return '見習跑者';
+    }
+
+    // =========================================================================
+    // 2. Web Audio 復古合成音效模組（無須外部音檔）
+    // =========================================================================
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freqStart, freqEnd, duration, type = 'square', gainVal = 0.08) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, ctx.currentTime);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    const sfx = {
+      jump: () => playTone(220, 560, 0.14, 'square', 0.06),
+      coin: () => {
+        playTone(987, 987, 0.06, 'square', 0.05);
+        setTimeout(() => playTone(1318, 1318, 0.12, 'square', 0.05), 55);
+      },
+      gate: () => {
+        playTone(440, 660, 0.12, 'triangle', 0.09);
+        setTimeout(() => playTone(660, 880, 0.18, 'triangle', 0.09), 90);
+      },
+      strokeOk: () => playTone(740, 980, 0.07, 'sine', 0.07),
+      strokeErr: () => playTone(180, 110, 0.18, 'sawtooth', 0.07),
+      winStar: () => {
+        [523, 659, 783, 1046].forEach((f, i) => {
+          setTimeout(() => playTone(f, f * 1.02, 0.14, 'square', 0.06), i * 70);
+        });
+      },
+      hitObstacle: () => playTone(160, 75, 0.2, 'sawtooth', 0.08)
+    };
+
+    // =========================================================================
+    // 3. 遊戲狀態與 Canvas 初始化
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const TOTAL_GATES = 5;
+    let cw = 800, ch = 400, groundY = 320;
+
+    let state = {
+      mode: 'start', // 'start' | 'playing' | 'quiz' | 'win'
+      score: 0,
+      elapsedSec: 0,
+      lastTime: 0,
+      speed: 310,
+      boostTimer: 0,
+      starsCleared: 0,
+      distance: 0,
+      nextGateDist: 900,
+      shakeTimer: 0,
+      quizQuestions: [],
+      currentQuiz: null,
+      player: {
+        x: 110,
+        y: 0,
+        w: 44,
+        h: 48,
+        vy: 0,
+        grounded: true,
+        runFrame: 0,
+        invuln: 0
+      },
+      coins: [],
+      obstacles: [],
+      gates: [],
+      particles: [],
+      starsBg: [],
+      coinSpawnTimer: 0,
+      obsSpawnTimer: 1.5
+    };
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = rect.width;
+      ch = rect.height;
+      canvas.width = cw * dpr;
+      canvas.height = ch * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      groundY = ch - Math.max(66, Math.min(92, ch * 0.2));
+      if (state.player.grounded) {
+        state.player.y = groundY - state.player.h;
+      }
+      if (state.starsBg.length === 0) {
+        for (let i = 0; i < 45; i++) {
+          state.starsBg.push({
+            x: Math.random() * cw,
+            y: Math.random() * (groundY - 30),
+            r: Math.random() * 2 + 1,
+            sp: Math.random() * 25 + 12,
+            alpha: Math.random() * 0.7 + 0.3
+          });
+        }
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function pickRandomQuestions() {
+      const shuffled = [...QUESTION_BANK].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, TOTAL_GATES);
+    }
+
+    function updateHUD() {
+      document.getElementById('hudScore').textContent = state.score;
+      document.getElementById('hudStage').textContent = `${state.starsCleared}/${TOTAL_GATES}`;
+      document.getElementById('hudTitle').textContent = getRankTitle(state.score, state.starsCleared);
+
+      const mins = String(Math.floor(state.elapsedSec / 60)).padStart(2, '0');
+      const secs = String(Math.floor(state.elapsedSec % 60)).padStart(2, '0');
+      document.getElementById('hudTime').textContent = `${mins}:${secs}`;
+
+      const dots = document.getElementById('starDots').children;
+      for (let i = 0; i < TOTAL_GATES; i++) {
+        dots[i].className = i < state.starsCleared ? 'text-yellow-300 star-pulse' : 'text-slate-600';
+      }
+
+      const boostBadge = document.getElementById('boostBadge');
+      if (state.boostTimer > 0 && state.mode === 'playing') {
+        boostBadge.classList.remove('hidden');
+      } else {
+        boostBadge.classList.add('hidden');
+      }
+    }
+
+    function startGame() {
+      ensureAudio();
+      state.mode = 'playing';
+      state.score = 0;
+      state.elapsedSec = 0;
+      state.speed = 310;
+      state.boostTimer = 0;
+      state.starsCleared = 0;
+      state.distance = 0;
+      state.nextGateDist = 880;
+      state.shakeTimer = 0;
+      state.quizQuestions = pickRandomQuestions();
+      state.coins = [];
+      state.obstacles = [];
+      state.gates = [];
+      state.particles = [];
+      state.coinSpawnTimer = 0.4;
+      state.obsSpawnTimer = 1.6;
+      state.player.x = Math.min(130, cw * 0.16);
+      state.player.y = groundY - state.player.h;
+      state.player.vy = 0;
+      state.player.grounded = true;
+      state.player.invuln = 0;
+
+      document.getElementById('startOverlay').classList.add('hidden');
+      document.getElementById('winOverlay').classList.add('hidden');
+      updateHUD();
+    }
+
+    function jump() {
+      if (state.mode !== 'playing') return;
+      if (state.player.grounded) {
+        state.player.vy = -660;
+        state.player.grounded = false;
+        sfx.jump();
+        spawnBurst(state.player.x + state.player.w / 2, groundY, '#22d3ee', 6);
+      }
+    }
+
+    function spawnBurst(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 80 + Math.random() * 200;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 40,
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+          r: 3 + Math.random() * 4,
+          color
+        });
+      }
+    }
+
+    // =========================================================================
+    // 4. Hanzi Writer 筆順測驗與離線手寫備援
+    // =========================================================================
+    let writer = null;
+    let mistakeCount = 0;
+    let outlineVisible = false;
+    let fallbackMode = false;
+    let fallbackDrawing = false;
+
+    const quizModal = document.getElementById('quizModal');
+    const hanziTarget = document.getElementById('hanziTarget');
+    const fallbackCanvas = document.getElementById('fallbackCanvas');
+    const fallbackCtx = fallbackCanvas.getContext('2d');
+    const btnToggleOutline = document.getElementById('btnToggleOutline');
+    const btnHintStroke = document.getElementById('btnHintStroke');
+    const btnClearFallback = document.getElementById('btnClearFallback');
+    const btnPassFallback = document.getElementById('btnPassFallback');
+    const quizFeedback = document.getElementById('quizFeedback');
+    const writerModeLabel = document.getElementById('writerModeLabel');
+
+    function initFallbackCanvas() {
+      const box = document.getElementById('writerBox');
+      fallbackCanvas.width = box.clientWidth;
+      fallbackCanvas.height = box.clientHeight;
+      fallbackCtx.clearRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+      fallbackCtx.strokeStyle = '#0f172a';
+      fallbackCtx.lineWidth = 10;
+      fallbackCtx.lineCap = 'round';
+      fallbackCtx.lineJoin = 'round';
+    }
+
+    function getPointerPos(e, el) {
+      const rect = el.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    fallbackCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      fallbackDrawing = true;
+      const pos = getPointerPos(e, fallbackCanvas);
+      fallbackCtx.beginPath();
+      fallbackCtx.moveTo(pos.x, pos.y);
+    });
+    fallbackCanvas.addEventListener('pointermove', (e) => {
+      if (!fallbackDrawing) return;
+      e.preventDefault();
+      const pos = getPointerPos(e, fallbackCanvas);
+      fallbackCtx.lineTo(pos.x, pos.y);
+      fallbackCtx.stroke();
+    });
+    window.addEventListener('pointerup', () => { fallbackDrawing = false; });
+
+    function activateFallback(item) {
+      fallbackMode = true;
+      hanziTarget.classList.add('hidden');
+      fallbackCanvas.classList.remove('hidden');
+      btnHintStroke.classList.add('hidden');
+      btnToggleOutline.classList.add('hidden');
+      btnClearFallback.classList.remove('hidden');
+      btnPassFallback.classList.remove('hidden');
+      writerModeLabel.textContent = '離線手寫備援模式（自由書寫）';
+      quizFeedback.textContent = `目前處於離線手寫備援模式，請寫出「${item.char}」後點擊通關！`;
+      initFallbackCanvas();
+    }
+
+    function openQuizForGate(gateObj) {
+      state.mode = 'quiz';
+      state.currentQuiz = { gate: gateObj, item: state.quizQuestions[state.starsCleared] };
+      const item = state.currentQuiz.item;
+      mistakeCount = 0;
+      outlineVisible = false;
+      fallbackMode = false;
+
+      document.getElementById('quizStageTag').textContent = `★ 大星星閘門 ${state.starsCleared + 1}/${TOTAL_GATES}`;
+      document.getElementById('quizLessonTag').textContent = item.lesson;
+      document.getElementById('quizWord').textContent = item.word;
+      document.getElementById('quizBopomofo').textContent = item.bopomofo;
+      document.getElementById('quizRadical').textContent = item.radical;
+      quizFeedback.textContent = '預設隱藏底字，請照筆順寫字！（錯 2 筆自動提示）';
+      btnToggleOutline.textContent = '👁 顯示底字';
+
+      hanziTarget.innerHTML = '';
+      hanziTarget.classList.remove('hidden');
+      fallbackCanvas.classList.add('hidden');
+      btnHintStroke.classList.remove('hidden');
+      btnToggleOutline.classList.remove('hidden');
+      btnClearFallback.classList.add('hidden');
+      btnPassFallback.classList.add('hidden');
+      writerModeLabel.textContent = 'Hanzi Writer 筆順偵測模式';
+
+      quizModal.classList.remove('hidden');
+      sfx.gate();
+
+      // 若 CDN 載入失敗則直接切換至離線備援
+      if (typeof HanziWriter === 'undefined') {
+        activateFallback(item);
+        return;
+      }
+
+      const size = document.getElementById('writerBox').clientWidth - 8;
+      try {
+        writer = HanziWriter.create('hanziTarget', item.char, {
+          width: size,
+          height: size,
+          padding: 12,
+          showOutline: false, // 預設不顯示底字
+          showCharacter: false,
+          strokeColor: '#0f172a',
+          outlineColor: 'rgba(148, 163, 184, 0.55)',
+          highlightColor: '#f59e0b',
+          drawingWidth: 16,
+          showHintAfterMisses: 2, // 錯 2 筆自動提示下一筆
+          highlightOnComplete: true,
+          onLoadCharDataError: () => {
+            activateFallback(item);
+          }
+        });
+
+        writer.quiz({
+          onMistake: (strokeData) => {
+            mistakeCount++;
+            sfx.strokeErr();
+            if (strokeData.mistakesOnStroke >= 2) {
+              quizFeedback.textContent = '已錯 2 筆！自動為你閃爍提示下一筆～';
+            } else {
+              quizFeedback.textContent = `這筆不太對喔（累計失誤 ${mistakeCount} 筆），再試一次！`;
+            }
+          },
+          onCorrectStroke: () => {
+            sfx.strokeOk();
+            quizFeedback.textContent = '筆順正確！繼續寫下一筆 👍';
+          },
+          onComplete: () => {
+            completeCurrentGate();
+          }
+        });
+      } catch (err) {
+        activateFallback(item);
+      }
+    }
+
+    function completeCurrentGate() {
+      sfx.winStar();
+      const gate = state.currentQuiz.gate;
+      // 標記閘門爆破並產生特效
+      gate.cleared = true;
+      spawnBurst(gate.x + gate.w / 2, groundY - 85, '#facc15', 26);
+      spawnBurst(gate.x + gate.w / 2, groundY - 85, '#22d3ee', 16);
+
+      state.starsCleared++;
+      const bonus = Math.max(150, 300 - mistakeCount * 20);
+      state.score += bonus;
+      state.boostTimer = 4.0; // 寫對加速衝刺
+      state.shakeTimer = 0.25;
+
+      quizModal.classList.add('hidden');
+      updateHUD();
+
+      if (state.starsCleared >= TOTAL_GATES) {
+        state.mode = 'win';
+        document.getElementById('winScore').textContent = state.score;
+        document.getElementById('winTime').textContent = document.getElementById('hudTime').textContent;
+        document.getElementById('winTitleBadge').textContent = `稱號：${getRankTitle(state.score, state.starsCleared)}`;
+        document.getElementById('winOverlay').classList.remove('hidden');
+      } else {
+        state.mode = 'playing';
+        state.nextGateDist = state.distance + 1050;
+      }
+    }
+
+    // 測驗按鈕事件
+    btnHintStroke.addEventListener('click', () => {
+      if (writer && typeof writer.highlightStroke === 'function') {
+        writer.quiz && writer._quiz && writer._quiz._highlightHint ? writer._quiz._highlightHint() : writer.animateStroke(0);
+        quizFeedback.textContent = '已為你提示筆順方向！';
+      }
+    });
+
+    btnToggleOutline.addEventListener('click', () => {
+      if (!writer) return;
+      outlineVisible = !outlineVisible;
+      if (outlineVisible) {
+        writer.showOutline();
+        btnToggleOutline.textContent = '🙈 隱藏底字';
+      } else {
+        writer.hideOutline();
+        btnToggleOutline.textContent = '👁 顯示底字';
+      }
+    });
+
+    btnClearFallback.addEventListener('click', () => initFallbackCanvas());
+    btnPassFallback.addEventListener('click', () => completeCurrentGate());
+
+    // =========================================================================
+    // 5. 遊戲主迴圈（物理、碰撞、繪圖）
+    // =========================================================================
+    function update(dt) {
+      if (state.mode !== 'playing') return;
+
+      state.elapsedSec += dt;
+      if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
+      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+      if (state.player.invuln > 0) state.player.invuln = Math.max(0, state.player.invuln - dt);
+
+      const curSpeed = state.speed + (state.boostTimer > 0 ? 190 : 0);
+      const dx = curSpeed * dt;
+      state.distance += dx;
+
+      // 背景星星移動
+      for (const s of state.starsBg) {
+        s.x -= (s.sp + (state.boostTimer > 0 ? 40 : 0)) * dt;
+        if (s.x < 0) s.x = cw;
+      }
+
+      // 玩家跳躍物理
+      const p = state.player;
+      p.runFrame += dt * (state.boostTimer > 0 ? 18 : 11);
+      if (!p.grounded) {
+        p.vy += 1750 * dt;
+        p.y += p.vy * dt;
+        if (p.y >= groundY - p.h) {
+          p.y = groundY - p.h;
+          p.vy = 0;
+          p.grounded = true;
+        }
+      }
+
+      // 生成大星星閘門（共 5 關）
+      const activeGate = state.gates.some(g => !g.cleared);
+      if (state.starsCleared < TOTAL_GATES && !activeGate && state.distance >= state.nextGateDist) {
+        state.gates.push({
+          x: cw + 80,
+          w: 58,
+          h: 135,
+          cleared: false
+        });
+      }
+
+      // 生成金幣
+      state.coinSpawnTimer -= dt;
+      if (state.coinSpawnTimer <= 0) {
+        state.coinSpawnTimer = 0.75 + Math.random() * 0.7;
+        const count = Math.random() > 0.5 ? 3 : 1;
+        const high = Math.random() > 0.45;
+        for (let i = 0; i < count; i++) {
+          state.coins.push({
+            x: cw + 40 + i * 38,
+            y: high ? groundY - 125 : groundY - 38,
+            r: 13,
+            collected: false,
+            bob: i * 0.6
+          });
+        }
+      }
+
+      // 生成低矮路障（避免與大星星閘門重疊）
+      state.obsSpawnTimer -= dt;
+      if (state.obsSpawnTimer <= 0 && !activeGate) {
+        state.obsSpawnTimer = 1.9 + Math.random() * 1.4;
+        state.obstacles.push({
+          x: cw + 60,
+          w: 28,
+          h: 36,
+          hit: false
+        });
+      }
+
+      // 更新並檢查金幣碰撞
+      for (const c of state.coins) {
+        c.x -= dx;
+        c.bob += dt * 5;
+        if (!c.collected &&
+            c.x + c.r > p.x && c.x - c.r < p.x + p.w &&
+            c.y + c.r > p.y && c.y - c.r < p.y + p.h) {
+          c.collected = true;
+          state.score += 20;
+          sfx.coin();
+          spawnBurst(c.x, c.y, '#facc15', 7);
+        }
+      }
+      state.coins = state.coins.filter(c => !c.collected && c.x > -40);
+
+      // 更新並檢查障礙物碰撞
+      for (const o of state.obstacles) {
+        o.x -= dx;
+        if (!o.hit && p.invuln <= 0 &&
+            o.x + o.w - 6 > p.x + 6 && o.x + 6 < p.x + p.w - 6 &&
+            groundY - o.h + 6 < p.y + p.h - 4) {
+          o.hit = true;
+          p.invuln = 1.0;
+          state.shakeTimer = 0.2;
+          state.score = Math.max(0, state.score - 30);
+          sfx.hitObstacle();
+          spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#f43f5e', 10);
+        }
+      }
+      state.obstacles = state.obstacles.filter(o => o.x > -50);
+
+      // 更新大星星閘門
+      for (const g of state.gates) {
+        g.x -= dx;
+        if (!g.cleared && g.x < p.x + p.w && g.x + g.w > p.x) {
+          openQuizForGate(g);
+          break;
+        }
+      }
+      state.gates = state.gates.filter(g => g.x > -120);
+
+      // 更新粒子特效
+      for (const pt of state.particles) {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 400 * dt;
+        pt.life -= dt;
+      }
+      state.particles = state.particles.filter(pt => pt.life > 0);
+
+      updateHUD();
+    }
+
+    function draw() {
+      ctx.save();
+      if (state.shakeTimer > 0) {
+        ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+      }
+
+      // 1. 夜空背景與星星
+      ctx.clearRect(0, 0, cw, ch);
+      for (const s of state.starsBg) {
+        ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+        ctx.fillRect(s.x, s.y, s.r, s.r);
+      }
+
+      // 遠景霓虹城市剪影
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.7)';
+      const bWidth = 90;
+      const offset = (state.distance * 0.15) % bWidth;
+      for (let x = -offset; x < cw + bWidth; x += bWidth) {
+        const idx = Math.floor((x + state.distance * 0.15) / bWidth);
+        const h = 45 + (Math.abs(Math.sin(idx * 1.7)) * 65);
+        ctx.fillRect(x, groundY - h, bWidth - 10, h);
+      }
+
+      // 2. 地面跑道
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, groundY, cw, ch - groundY);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(0, groundY, cw, 4);
+      // 跑道流動標線
+      const tileW = 60;
+      const tOff = state.distance % tileW;
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.3)';
+      for (let x = -tOff; x < cw + tileW; x += tileW) {
+        ctx.fillRect(x, groundY + 18, 28, 5);
+      }
+
+      // 3. 金幣
+      for (const c of state.coins) {
+        const cy = c.y + Math.sin(c.bob) * 4;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(c.x, cy, c.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#a16207';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('$', c.x, cy + 1);
+      }
+
+      // 4. 障礙物（仙人掌／復古三角路障）
+      for (const o of state.obstacles) {
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.moveTo(o.x, groundY);
+        ctx.lineTo(o.x + o.w / 2, groundY - o.h);
+        ctx.lineTo(o.x + o.w, groundY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 5. ★ 大星星閘門
+      for (const g of state.gates) {
+        if (g.cleared) continue;
+        // 閘門光柱
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        ctx.fillRect(g.x + 8, groundY - g.h, g.w - 16, g.h);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(g.x + 6, groundY - g.h, g.w - 12, g.h);
+        // 頂部大星星
+        ctx.font = 'bold 46px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('★', g.x + g.w / 2, groundY - g.h - 22 + Math.sin(performance.now() * 0.008) * 5);
+      }
+
+      // 6. 玩家角色（復古星光小恐龍像素風）
+      const p = state.player;
+      if (p.invuln <= 0 || Math.floor(p.invuln * 16) % 2 === 0) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // 加速尾焰
+        if (state.boostTimer > 0) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-16, 18, 16, 10);
+          ctx.fillStyle = '#f472b6';
+          ctx.fillRect(-26, 20, 10, 6);
+        }
+        // 身體
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(6, 14, 28, 24);
+        // 頭部
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(14, 0, 28, 18);
+        // 眼睛
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(32, 5, 5, 5);
+        // 尾巴
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(0, 22, 8, 10);
+        // 腳步交替
+        const legSwing = p.grounded ? Math.sin(p.runFrame) * 5 : 4;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(10, 38, 8, 10 + (legSwing > 0 ? 0 : -4));
+        ctx.fillRect(24, 38, 8, 10 + (legSwing < 0 ? 0 : -4));
+        ctx.restore();
+      }
+
+      // 7. 爆破粒子
+      for (const pt of state.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+    }
+
+    function gameLoop(ts) {
+      if (!state.lastTime) state.lastTime = ts;
+      const dt = Math.min((ts - state.lastTime) / 1000, 0.05);
+      state.lastTime = ts;
+      update(dt);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // 6. 事件綁定與題庫檢視
+    // =========================================================================
+    document.getElementById('btnStart').addEventListener('click', startGame);
+    document.getElementById('btnRestart').addEventListener('click', startGame);
+    document.getElementById('btnJump').addEventListener('click', jump);
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      jump();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (state.mode === 'playing') jump();
+      }
+    });
+
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.currentTarget.textContent = soundEnabled ? '🔊' : '🔇';
+    });
+
+    // 課本題庫彈窗
+    const bankModal = document.getElementById('bankModal');
+    const bankList = document.getElementById('bankList');
+    document.getElementById('btnBank').addEventListener('click', () => {
+      bankList.innerHTML = QUESTION_BANK.map(item => `
+        <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3 flex items-center gap-3">
+          <div class="w-12 h-12 rounded-lg bg-[#fffdf5] border-2 border-yellow-400 text-slate-900 text-2xl font-black flex items-center justify-center flex-none">
+            ${item.char}
+          </div>
+          <div class="min-w-0">
+            <div class="text-white font-bold text-sm truncate">${item.word}</div>
+            <div class="text-xs text-cyan-300 mt-0.5">${item.bopomofo} · ${item.radical}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${item.lesson}</div>
+          </div>
+        </div>
+      `).join('');
+      bankModal.classList.remove('hidden');
+    });
+    document.getElementById('btnCloseBank').addEventListener('click', () => {
+      bankModal.classList.add('hidden');
+    });
+
+    // 啟動遊戲迴圈
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      updateHUD();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
